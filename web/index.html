@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="Laboratoire Docker : visualisez comment nginx répartit les requêtes entre plusieurs conteneurs." />
+    <link rel="icon" href="data:," />
+    <title>Qui répond ? – Laboratoire de répartition de charge</title>
+  </head>
+  <body class="bg-paper font-sans text-ink antialiased">
+    <main class="mx-auto max-w-4xl px-5 py-10 sm:py-16">
+      <header>
+        <h1 class="font-display text-4xl leading-tight tracking-tight sm:text-5xl">Qui répond à ma requête ?</h1>
+        <p class="mt-4 max-w-prose text-lg leading-relaxed text-muted">
+          Chaque carré est une requête envoyée à l'API. Sa couleur indique le conteneur qui l'a servie.
+          Avec plusieurs instances derrière nginx, les couleurs se répartissent entre elles.
+        </p>
+      </header>
+
+      <section class="mt-10" aria-label="Actions">
+        <div class="flex flex-wrap items-center gap-3">
+          <button id="btn-one" type="button"
+            class="rounded-md bg-ink px-4 py-2.5 font-medium text-paper hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-50">
+            Envoyer 1 requête
+          </button>
+          <button id="btn-thirty" type="button"
+            class="rounded-md border border-ink px-4 py-2.5 font-medium hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50">
+            Envoyer 30 requêtes
+          </button>
+          <button id="btn-burst" type="button"
+            class="rounded-md border border-alert px-4 py-2.5 font-medium text-alert hover:bg-alert/5 disabled:cursor-not-allowed disabled:opacity-50">
+            Lancer une rafale de 100
+          </button>
+          <button id="btn-reset" type="button"
+            class="px-2 py-2.5 font-medium text-muted underline underline-offset-4 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
+            Réinitialiser
+          </button>
+        </div>
+        <p id="status" class="mt-4 min-h-6 text-muted" role="status" aria-live="polite"></p>
+      </section>
+
+      <dl class="mt-8 grid grid-cols-3 gap-4 border-y border-line py-5 sm:max-w-md">
+        <div>
+          <dt class="text-sm text-muted">Requêtes</dt>
+          <dd id="stat-total" class="font-display text-3xl">0</dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">Instances vues</dt>
+          <dd id="stat-instances" class="font-display text-3xl">0</dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">Refusées (429)</dt>
+          <dd id="stat-throttled" class="font-display text-3xl">0</dd>
+        </div>
+      </dl>
+
+      <section class="mt-10" aria-labelledby="tape-title">
+        <h2 id="tape-title" class="font-display text-2xl">Les requêtes, dans l'ordre</h2>
+        <div id="tape" role="list" class="mt-4 flex min-h-8 flex-wrap gap-1.5"></div>
+        <ul class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+          <li class="flex items-center gap-2"><span class="inline-block size-3.5 rounded-[3px] bg-i1"></span>servie par un conteneur</li>
+          <li class="flex items-center gap-2"><span class="inline-block size-3.5 rounded-[3px] border-2 border-dashed border-alert"></span>refusée par le proxy (limite de débit)</li>
+          <li class="flex items-center gap-2"><span class="inline-block size-3.5 rounded-[3px] bg-alert"></span>erreur</li>
+        </ul>
+      </section>
+
+      <section class="mt-10" aria-labelledby="lanes-title">
+        <h2 id="lanes-title" class="font-display text-2xl">Répartition par instance</h2>
+        <div id="lanes" class="mt-4 space-y-3"></div>
+      </section>
+
+      <footer class="mt-14 max-w-prose border-t border-line pt-6 text-sm leading-relaxed text-muted">
+        Pour changer le nombre d'instances :
+        <code class="rounded bg-white px-1.5 py-0.5 font-mono text-ink ring-1 ring-line">docker compose up -d --scale api=5</code>,
+        patientez quelques secondes (nginx redécouvre les conteneurs toutes les 5 s), puis relancez une série.
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

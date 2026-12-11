@@ -1,0 +1,33 @@
+# Dependabot ouvre des pull requests quand une dépendance, une image de base ou une action a une nouvelle version.
+# "cooldown" : on attend 7 jours après la sortie d'une version avant de la proposer. Les attaques de la chaîne
+# d'approvisionnement (ex. Trivy en mars 2026) sont généralement détectées en quelques heures ou jours.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: ci }
+    groups:
+      github-actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directories: [/api, /web]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: docker }
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: docker }
+
+  - package-ecosystem: npm
+    directories: [/api, /web]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: deps }
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]

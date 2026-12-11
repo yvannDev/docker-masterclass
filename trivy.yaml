@@ -1,0 +1,21 @@
+# Configuration Trivy partagée entre le poste local (scripts/trivy-scan.sh) et la CI.
+# Les options passées en ligne de commande (ou via variables TRIVY_*) restent prioritaires.
+format: table
+
+# Ne remonter que ce qui mérite une action. Mettre "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL" pour tout voir.
+severity:
+  - HIGH
+  - CRITICAL
+
+scan:
+  scanners:        # vuln = CVE | secret = mots de passe/clés | misconfig = Dockerfile, K8s, Terraform…
+    - vuln
+    - secret
+    - misconfig
+  skip-dirs:
+    - node_modules
+    - reports
+    - examples     # contient volontairement un Dockerfile vulnérable (voir docs/06-trivy.md)
+
+vulnerability:
+  ignore-unfixed: true   # on ignore les CVE sans correctif disponible : on ne peut rien y faire de concret

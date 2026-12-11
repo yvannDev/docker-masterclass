@@ -1,0 +1,48 @@
+# ══════════════════════════════════════════════════════════════════════════════
+#  Stratégies de répartition avec un bloc `upstream` EXPLICITE (exemple pédagogique)
+#  Non utilisé par docker-compose.yml : ici la liste des serveurs est écrite en dur.
+#  Pour l'essayer : fusionnez ces blocs dans proxy/nginx.conf (contexte http) et faites
+#  pointer `proxy_pass` vers http://api_pool (sans variable).
+# ══════════════════════════════════════════════════════════════════════════════
+
+# 1) Round-robin (comportement par défaut) : chacun son tour.
+upstream api_round_robin {
+    server api1:3000;
+    server api2:3000;
+    server api3:3000;
+}
+
+# 2) least_conn : la requête va à l'instance qui a le moins de connexions actives.
+#    Idéal quand la durée des requêtes varie beaucoup.
+upstream api_least_conn {
+    least_conn;
+    server api1:3000;
+    server api2:3000;
+    server api3:3000;
+}
+
+# 3) ip_hash : un même client (même IP) tombe toujours sur la même instance → « sessions collantes ».
+#    À éviter si possible : préférez une appli sans état.
+upstream api_sticky {
+    ip_hash;
+    server api1:3000;
+    server api2:3000;
+    server api3:3000;
+}
+
+# 4) Pondération + tolérance aux pannes (détection passive).
+upstream api_weighted {
+    server api1:3000 weight=3;                       # reçoit 3× plus de trafic (machine plus puissante)
+    server api2:3000 weight=1 max_fails=2 fail_timeout=15s;  # 2 échecs → mis de côté 15 s
+    server api3:3000 backup;                         # n'est utilisé que si les autres sont HS
+    keepalive 16;                                    # réutilise des connexions TCP vers les instances
+}
+
+server {
+    listen 8081;
+    location /api/ {
+        proxy_pass http://api_round_robin;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";              # requis avec keepalive
+    }
+}

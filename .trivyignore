@@ -1,0 +1,7 @@
+# Exceptions Trivy — à utiliser avec PARCIMONIE et toujours avec : une justification + une date d'expiration.
+# Format : <ID> [exp:AAAA-MM-JJ]   (une ligne par identifiant ; "#" pour commenter)
+#
+# Exemple (laissé en commentaire) :
+# CVE-2099-12345 exp:2027-03-31   # faux positif : la fonction vulnérable n'est pas appelée (voir ticket #42)
+#
+# Aucune exception pour l'instant : le projet doit passer le scan sans ignorer quoi que ce soit.

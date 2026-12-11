@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Chaque lundi, 03:17 UTC. De nouvelles CVE sont publiées tous les jours : une image qui était
+    # saine hier peut ne plus l'être aujourd'hui, même sans aucun commit.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+# Moindre privilège : par défaut, le jeton du workflow ne peut que LIRE le dépôt.
+# Les jobs qui ont besoin de plus le déclarent eux-mêmes.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 1. Qualité du code : types, tests unitaires, build ────────────────────────
+  typescript:
+    name: TypeScript · ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [api, web]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Tests unitaires (API)
+        if: matrix.project == 'api'
+        run: npm test
+      - run: npm run build
+
+  # ── 2. Trivy sur le dépôt : CVE des dépendances npm, secrets, Dockerfile ──────
+  trivy-repo:
+    name: Trivy · dépôt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # nécessaire pour publier le rapport dans l'onglet "Security"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Trivy fs (rapport SARIF, ne bloque pas)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          trivy-config: trivy.yaml
+          format: sarif
+          output: trivy-fs.sarif
+          limit-severities-for-sarif: true
+
+      # Les PR venant d'un fork n'ont pas le droit d'écrire dans l'onglet Security : on saute l'envoi.
+      - name: Publier le rapport dans l'onglet Security
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Trivy fs (porte de qualité, échoue si HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          trivy-config: trivy.yaml
+          format: table
+          exit-code: "1"
+
+  # ── 3. Build + scan de chaque image ───────────────────────────────────────────
+  images:
+    name: Image · ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [api, web]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+
+      - name: Build (chargée dans le daemon local, pas encore publiée)
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: ./${{ matrix.name }}
+          load: true
+          push: false
+          tags: docker-masterclass/${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Trivy image (rapport SARIF, ne bloque pas)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: docker-masterclass/${{ matrix.name }}:ci
+          trivy-config: trivy.yaml
+          format: sarif
+          output: trivy-${{ matrix.name }}.sarif
+          limit-severities-for-sarif: true
+
+      - name: Publier le rapport dans l'onglet Security
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-${{ matrix.name }}.sarif
+          category: trivy-image-${{ matrix.name }}
+
+      - name: Trivy image (porte de qualité, échoue si HIGH/CRITICAL corrigeable)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: docker-masterclass/${{ matrix.name }}:ci
+          trivy-config: trivy.yaml
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+
+  # ── 4. Tests d'intégration : la vraie stack, scalée, attaquée, sabotée ────────
+  integration:
+    name: Intégration · compose + scaling + sécurité
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Démarrer la stack avec 3 instances d'API
+        run: docker compose up -d --build --wait --scale api=3
+
+      - name: Répartition de charge (3 instances attendues)
+        run: ./scripts/test-loadbalancing.sh 30 3
+
+      - name: Résilience (panne d'une instance)
+        run: ./scripts/chaos-test.sh
+
+      - name: Tests de sécurité
+        run: ./scripts/test-security.sh
+
+      - name: Logs (en cas d'échec)
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      - name: Nettoyage
+        if: always()
+        run: docker compose down -v
