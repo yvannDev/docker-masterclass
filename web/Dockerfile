@@ -4,7 +4,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── Étape 1 : build — Node, npm, TypeScript, Tailwind… (~400 Mo). Rien de tout ça ne part en prod.
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
