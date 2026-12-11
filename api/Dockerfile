@@ -4,7 +4,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── Étape 1 : "build" — outils de compilation (TypeScript). Jetée après le build.
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 
 # On copie d'abord les manifestes seuls : tant qu'ils ne changent pas,
@@ -17,7 +17,7 @@ COPY src ./src
 RUN npm run build
 
 # ── Étape 2 : "runtime" — ce qui part réellement en production.
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=3000
 
