@@ -15,7 +15,7 @@ COPY . .
 RUN npm run build
 
 # ── Étape 2 : runtime — nginx "unprivileged" : tourne en utilisateur non-root (uid 101), port 8080.
-FROM nginxinc/nginx-unprivileged:1.30-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
